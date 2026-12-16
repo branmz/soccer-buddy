@@ -31,7 +31,9 @@ Read before touching data access, the match clock, the live lineup, the pitch, t
   `scheduleOnRN` only on drop. Every drag action must also have a tap-to-select fallback.
   Write callbacks inline in the hook's config object, never spread into it: the worklets
   plugin only converts inline callbacks, and fails the bundle on a spread. Hooks can't be
-  conditional, so a gesture that doesn't apply is created with `enabled: false`. A drag
-  inside a `ScrollView` blocks the scroll's gesture (`block`), read from the ScrollView's
-  `onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER` and stored only when its `handlerTag` changes
-  (see `ReorderList`). Don't use the deprecated `Gesture.*` builder or `LegacyScrollView`.
+  conditional, so a gesture that doesn't apply is created with `enabled: false`. A drag that
+  must always win over its `ScrollView` (`ReorderList` handles) blocks the scroll's gesture
+  (`block`), read from the ScrollView's `onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER` and
+  stored only when its `handlerTag` changes. Bench drags don't block: they start on a sideways
+  swipe (`failOffsetY`) or a short hold, so vertical swipes still scroll the bench. Don't use
+  the deprecated `Gesture.*` builder or `LegacyScrollView`.
