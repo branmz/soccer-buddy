@@ -26,5 +26,7 @@ Read before touching data access, the match clock, the live lineup, the pitch, t
   FK to an existing table does this, and dropping `players`/`matches` cascades into history.
   Validate in `src/domain` instead. Add an upgrade case to `migrations.test.ts`.
 - Keep `src/domain` pure and covered by tests; put new business rules there, not in screens.
-- Gestures: use `Gesture.Pan()` + shared values; hop to JS with `runOnJS` only on drop.
-  Every drag action must also have a tap-to-select fallback.
+- Gestures: use `Gesture.Pan()` + shared values; hop to JS with `scheduleOnRN` only on drop.
+  Every drag action must also have a tap-to-select fallback. Gesture Handler 3 deprecates the
+  `Gesture.*` builder (hooks like `usePanGesture` replace it); until we migrate, a scroll view
+  that coordinates with these gestures must be `LegacyScrollView`, not `ScrollView`.

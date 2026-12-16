@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Keyboard, Switch, Text, TextInput, View } from 'react-native';
+import { Keyboard, Switch, Text, View, type TextInputInstance } from 'react-native';
 
 import { PositionFields } from '@/components/teams/PositionFields';
 import { Button } from '@/components/ui/Button';
@@ -72,7 +72,7 @@ function PlayerForm({
   const [primaryPosition, setPrimaryPosition] = useState(player?.primaryPosition ?? null);
   const [secondaryPosition, setSecondaryPosition] = useState(player?.secondaryPosition ?? null);
   const [error, setError] = useState<string | null>(null);
-  const jerseyRef = useRef<TextInput>(null);
+  const jerseyRef = useRef<TextInputInstance>(null);
   useDiscardGuard(
     name !== (player?.name ?? '') ||
       jerseyText !== (player?.jerseyNumber?.toString() ?? '') ||

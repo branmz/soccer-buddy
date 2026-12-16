@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, LegacyScrollView } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
@@ -94,7 +94,7 @@ export function ReorderList<T extends { id: number }>({
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const activeSelectedId = dragging ? null : (selected?.id ?? null);
   // A handle's drag wins over scrolling the list.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<LegacyScrollView>(null);
 
   function measured(height: number) {
     const next = height + GAP;
@@ -143,7 +143,7 @@ export function ReorderList<T extends { id: number }>({
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScrollView
+      <LegacyScrollView
         ref={scrollRef}
         className="flex-1"
         // Room at the bottom so the last card can scroll clear of the floating hint.
@@ -180,7 +180,7 @@ export function ReorderList<T extends { id: number }>({
           ))}
         </View>
         {footer}
-      </ScrollView>
+      </LegacyScrollView>
       {/* Over the list, not in it: appearing must not push the cards down under the thumb. It
           has nothing to press, so touches pass through to the cards and scrolling below it. */}
       {selected && (
@@ -216,7 +216,7 @@ type ReorderRowProps = {
   positions: SharedValue<Positions>;
   slot: SharedValue<number>;
   /** The list's scroll view: it waits while the handle decides whether this is a drag. */
-  scrollRef: RefObject<ScrollView | null>;
+  scrollRef: RefObject<LegacyScrollView | null>;
   onMeasure: (height: number) => void;
   /** Tapping the card opens it (nothing is selected to move). */
   opensOnPress: boolean;

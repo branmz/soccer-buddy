@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { GestureDetector, ScrollView } from 'react-native-gesture-handler';
+import { GestureDetector, LegacyScrollView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 
 import { JerseyBadge } from '@/components/teams/JerseyBadge';
@@ -90,7 +90,7 @@ export function BenchSidebar({
               <Text className="text-center text-tag text-white">Move To Bench</Text>
             </Pressable>
           )}
-          <ScrollView
+          <LegacyScrollView
             scrollEnabled={scrolls}
             onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)}
             onContentSizeChange={(_width, height) => setContentHeight(height)}
@@ -116,7 +116,7 @@ export function BenchSidebar({
                 </Text>
               )}
             </View>
-          </ScrollView>
+          </LegacyScrollView>
         </View>
       </Animated.View>
     </View>

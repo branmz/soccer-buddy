@@ -34,7 +34,7 @@ conventions, and links the rules pages: `ARCHITECTURE.md`, `CODE_STYLE.md` and `
 
 ## Product decisions (confirmed with the coach/user)
 
-- Android-first, offline, local SQLite only. No backend, no auth. Runs in Expo Go (SDK 57)
+- Android-first, offline, local SQLite only. No backend, no auth. Runs in Expo Go (SDK 58)
   or the development build (`Coach Buddy (Dev)`, package `com.branmz.coachbuddy.dev`).
 - **Field sizes 5v5 / 7v7 / 9v9 / 11v11.** Teams and formations carry `field_size`.
 - **Clock:** configurable periods (count × length), with start/pause/resume/end-period. Stoppage
@@ -382,7 +382,43 @@ graphics live in `docs/store-listing.md` and `store/`.
   `eas submit` sends drafts to the internal track (service-account key
   `play-service-account.json`, git-ignored).
 - The Play build is signed differently from the sideloaded preview APK: uninstall the preview
-  (its data is lost) before installing from Play. Backup / restore is shelved for later.
+  (its data is lost) before installing from Play. In-app export / import is shelved for later.
+- **Android device backup stays on** (decided December 2026): `android.allowBackup` is left at
+  Expo's default `true`, so when the coach has Google backup on, Android copies the database to
+  their Google account (encrypted, hidden app data, ≤25 MB) and restores it on a new phone or
+  reinstall. The app itself sends nothing. The privacy policy and Data safety answers say so;
+  don't add `allowBackup: false` without updating `site/privacy-policy.html` and
+  `docs/store-listing.md`.
+
+## Dependency audit (December 2026)
+
+Upgraded to **SDK 58** (React Native 0.88, React 19.3, Gesture Handler 3, Jest 30; `expo install
+--fix` + `npm audit fix`, never `--force`: its "fixes" are major downgrades), plus an `overrides`
+entry moving Tailwind oxide's installer to `tar` 8. SDK 58 also cleared the one high advisory
+in the shipped app (decode-uri-component via expo-router 57's query-string), and the store Expo
+Go now runs SDK 58 only. The code review found nothing exploitable (parameterized SQL only,
+guarded JSON parsing, deep links have no side effects on mount).
+
+Upgrade notes:
+
+- RN 0.87+ strict TypeScript API: refs use instance types (`TextInputInstance`,
+  `ScrollViewInstance`), and tab icon `color` is a `ColorValue`.
+- Gesture Handler 3 deprecates the `Gesture.*` builder API (we still use it) in favour of hooks
+  (`usePanGesture`, …). Its root `ScrollView` is the v3 component; scroll views that coordinate
+  with builder gestures use `LegacyScrollView` (`ReorderList`, `BenchSidebar`). Moving to the
+  hooks API is a follow-up before Gesture Handler drops the builder.
+- NativeWind 5.0.0-rc.2 + react-native-css 4.0.0-rc.1 (a matched pair; Tailwind and lightningcss
+  pins unchanged). react-native-css swaps every `react-native` import for a wrapper with a fixed
+  export list, and 3.1.0-rc.0's list lacked RN 0.88's new `AssetRegistry`, so `expo-asset` crashed
+  loading fonts (`cannot read property 'getAssetByID' of undefined`). After an RN upgrade, check
+  that the wrapper covers every `react-native` export.
+
+What `npm audit` still reports (all moderate) is accepted:
+
+- **css-what** (via react-native-svg): only reachable through `SvgCss`/`SvgXml`, which we don't use.
+- **esbuild** (via drizzle-kit): its dev server isn't used, we only run `generate`.
+- **glob / minimatch** (jest, expo fingerprint): dev tooling on our own patterns.
+- Run `expo start` on trusted Wi-Fi only: the dev server is reachable on the LAN.
 
 ## Later milestones (from the original plan)
 

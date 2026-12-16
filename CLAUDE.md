@@ -9,8 +9,8 @@ what to build next. Update its Status section when a milestone's PR merges.
 
 ## Stack
 
-- Expo SDK 57 + React Native 0.86 + TypeScript (strict), runs in the dev build or Expo Go.
-  See `AGENTS.md`: always check the versioned Expo docs (v57) before touching Expo APIs
+- Expo SDK 58 + React Native 0.88 + TypeScript (strict), runs in the dev build or Expo Go.
+  See `AGENTS.md`: always check the versioned Expo docs (v58) before touching Expo APIs
 - expo-router (tabs = @react-navigation/bottom-tabs under the hood)
 - expo-sqlite + drizzle-orm (drizzle-kit for migrations)
 - Zustand (UI/editor state only — SQLite is the source of truth)
