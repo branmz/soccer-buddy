@@ -52,7 +52,8 @@ HISTORY AND STATS
 
 PRIVATE BY DESIGN
 • No sign-in, no ads, no tracking
-• Your teams and matches are stored only on your phone
+• Your teams and matches stay on your phone: no account, no server
+• Android's device backup can restore them on a new phone
 ```
 
 ## Graphics (`store/`)
@@ -74,7 +75,7 @@ PRIVATE BY DESIGN
 | Target audience       | 18 and over (coaches). Not designed for children; no Families program                                                                                                                                                                                                            |
 | News app              | No                                                                                                                                                                                                                                                                               |
 | COVID-19 tracing      | No                                                                                                                                                                                                                                                                               |
-| Data safety           | Collects data: **No**. Shares data: **No**. (Nothing leaves the device; Android's own device backup is user-controlled and not app collection.)                                                                                                                                  |
+| Data safety           | Collects data: **No**. Shares data: **No**. (The app sends nothing off the device. Android's own device backup, kept on via the default `allowBackup`, is user-controlled, end-to-end encrypted and not app collection.)                                                         |
 | Government app        | No                                                                                                                                                                                                                                                                               |
 | Financial features    | None                                                                                                                                                                                                                                                                             |
 | Health                | No health features                                                                                                                                                                                                                                                               |

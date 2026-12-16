@@ -22,7 +22,9 @@ function tabIcon(active: IconName, inactive: IconName) {
     size: number;
     focused: boolean;
   }) {
-    return <Ionicons name={focused ? active : inactive} color={color} size={size} />;
+    // The tint colors below are hex strings; React Navigation types them as any ColorValue.
+    const tint = typeof color === 'string' ? color : undefined;
+    return <Ionicons name={focused ? active : inactive} color={tint} size={size} />;
   };
 }
 

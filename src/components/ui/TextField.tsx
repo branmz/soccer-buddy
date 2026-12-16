@@ -1,12 +1,12 @@
 import type { Ref } from 'react';
-import { Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Text, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { COLORS } from '@/constants/colors';
 import { capitalizeWords } from '@/domain/text';
 
 type TextFieldProps = Omit<TextInputProps, 'className'> & {
   /** Forwarded to the TextInput, e.g. to move focus to it from the previous field. */
-  ref?: Ref<TextInput>;
+  ref?: Ref<TextInputInstance>;
   label: string;
   /** Blocking problem, shown in red. */
   error?: string | null;
