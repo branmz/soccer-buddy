@@ -26,7 +26,14 @@ Read before touching data access, the match clock, the live lineup, the pitch, t
   FK to an existing table does this, and dropping `players`/`matches` cascades into history.
   Validate in `src/domain` instead. Add an upgrade case to `migrations.test.ts`.
 - Keep `src/domain` pure and covered by tests; put new business rules there, not in screens.
-- Gestures: use `Gesture.Pan()` + shared values; hop to JS with `scheduleOnRN` only on drop.
-  Every drag action must also have a tap-to-select fallback. Gesture Handler 3 deprecates the
-  `Gesture.*` builder (hooks like `usePanGesture` replace it); until we migrate, a scroll view
-  that coordinates with these gestures must be `LegacyScrollView`, not `ScrollView`.
+- Gestures: Gesture Handler 3's hooks (`usePanGesture`, `useTapGesture`, composed with
+  `useCompetingGestures` / `useExclusiveGestures`) + shared values; hop to JS with
+  `scheduleOnRN` only on drop. Every drag action must also have a tap-to-select fallback.
+  Write callbacks inline in the hook's config object, never spread into it: the worklets
+  plugin only converts inline callbacks, and fails the bundle on a spread. Hooks can't be
+  conditional, so a gesture that doesn't apply is created with `enabled: false`. A drag that
+  must always win over its `ScrollView` (`ReorderList` handles) blocks the scroll's gesture
+  (`block`), read from the ScrollView's `onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER` and
+  stored only when its `handlerTag` changes. Bench drags don't block: they start on a sideways
+  swipe (`failOffsetY`) or a short hold, so vertical swipes still scroll the bench. Don't use
+  the deprecated `Gesture.*` builder or `LegacyScrollView`.

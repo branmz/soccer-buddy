@@ -288,7 +288,7 @@ Was branch `feature/history-stats`. The spec is item 7 under **Later milestones*
   whose lineup can't be parsed is left out). Watch matches, match_events, match_periods.
 - **Match history** (blocks a hard delete) = any event referencing the player, or being in a
   kicked-off match's starting lineup.
-- **ReorderList:** a handle's pan blocks the list's scroll (`blocksExternalGesture`), and a
+- **ReorderList:** a handle's pan blocks the list's scroll gesture (`block`), and a
   tap selection stays until the drop so its banner doesn't shift the cards.
 - **Screens:** `history/index` (Matches | Season segments; `MatchResultRow`, `SeasonRecordCard`,
   `SeasonTable`) and `history/[matchId]` (reuses `FinishedSummary`: key moments, match log,
@@ -403,10 +403,9 @@ Upgrade notes:
 
 - RN 0.87+ strict TypeScript API: refs use instance types (`TextInputInstance`,
   `ScrollViewInstance`), and tab icon `color` is a `ColorValue`.
-- Gesture Handler 3 deprecates the `Gesture.*` builder API (we still use it) in favour of hooks
-  (`usePanGesture`, …). Its root `ScrollView` is the v3 component; scroll views that coordinate
-  with builder gestures use `LegacyScrollView` (`ReorderList`, `BenchSidebar`). Moving to the
-  hooks API is a follow-up before Gesture Handler drops the builder.
+- Gesture Handler 3 deprecates the `Gesture.*` builder API. The drag code now uses its hooks
+  (`usePanGesture`, `useTapGesture`, `useCompetingGestures`, `useExclusiveGestures`) and the
+  v3 `ScrollView`; the rules are in `docs/ARCHITECTURE.md` → Gestures.
 - NativeWind 5.0.0-rc.2 + react-native-css 4.0.0-rc.1 (a matched pair; Tailwind and lightningcss
   pins unchanged). react-native-css swaps every `react-native` import for a wrapper with a fixed
   export list, and 3.1.0-rc.0's list lacked RN 0.88's new `AssetRegistry`, so `expo-asset` crashed
