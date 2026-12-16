@@ -7,10 +7,16 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Gesture, GestureDetector, LegacyScrollView } from 'react-native-gesture-handler';
+import {
+  GestureDetector,
+  ScrollView,
+  useCompetingGestures,
+  usePanGesture,
+  useTapGesture,
+  type NativeGesture,
+} from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
@@ -93,8 +99,12 @@ export function ReorderList<T extends { id: number }>({
   // A selection whose item has gone (deleted, or the list switched team) counts as none.
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const activeSelectedId = dragging ? null : (selected?.id ?? null);
-  // A handle's drag wins over scrolling the list.
-  const scrollRef = useRef<LegacyScrollView>(null);
+  // A handle's drag wins over scrolling the list: rows block the scroll view's gesture. It is
+  // only replaced when its handler changes, so reporting it can't re-render in a loop.
+  const [scrollGesture, setScrollGesture] = useState<NativeGesture | null>(null);
+  const scrollGestureChanged = useCallback((gesture: NativeGesture) => {
+    setScrollGesture((current) => (current?.handlerTag === gesture.handlerTag ? current : gesture));
+  }, []);
 
   function measured(height: number) {
     const next = height + GAP;
@@ -143,8 +153,8 @@ export function ReorderList<T extends { id: number }>({
 
   return (
     <View className="flex-1 bg-canvas">
-      <LegacyScrollView
-        ref={scrollRef}
+      <ScrollView
+        onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={scrollGestureChanged}
         className="flex-1"
         // Room at the bottom so the last card can scroll clear of the floating hint.
         contentContainerClassName="gap-3 p-4 pb-28"
@@ -166,7 +176,7 @@ export function ReorderList<T extends { id: number }>({
               initialTop={ids.indexOf(item.id) * slotHeight}
               positions={positions}
               slot={slot}
-              scrollRef={scrollRef}
+              scrollGesture={scrollGesture}
               onMeasure={measured}
               opensOnPress={activeSelectedId === null}
               onPress={() => tapped(item)}
@@ -180,7 +190,7 @@ export function ReorderList<T extends { id: number }>({
           ))}
         </View>
         {footer}
-      </LegacyScrollView>
+      </ScrollView>
       {/* Over the list, not in it: appearing must not push the cards down under the thumb. It
           has nothing to press, so touches pass through to the cards and scrolling below it. */}
       {selected && (
@@ -215,8 +225,8 @@ type ReorderRowProps = {
   initialTop: number;
   positions: SharedValue<Positions>;
   slot: SharedValue<number>;
-  /** The list's scroll view: it waits while the handle decides whether this is a drag. */
-  scrollRef: RefObject<LegacyScrollView | null>;
+  /** The list's scroll gesture: it waits while the handle decides whether this is a drag. */
+  scrollGesture: NativeGesture | null;
   onMeasure: (height: number) => void;
   /** Tapping the card opens it (nothing is selected to move). */
   opensOnPress: boolean;
@@ -240,7 +250,7 @@ function ReorderRow({
   initialTop,
   positions,
   slot,
-  scrollRef,
+  scrollGesture,
   onMeasure,
   opensOnPress,
   onPress,
@@ -270,50 +280,38 @@ function ReorderRow({
     },
   );
 
-  const gesture = useMemo(() => {
-    const pan = Gesture.Pan()
-      .blocksExternalGesture(scrollRef)
-      .onStart(() => {
-        dragging.set(true);
-        startTop.set(top.get());
-        scheduleOnRN(onDragStart);
-      })
-      .onUpdate((e) => {
-        if (!dragging.get()) return;
-        const size = slot.get();
-        const nextTop = Math.min(Math.max(startTop.get() + e.translationY, 0), (count - 1) * size);
-        top.set(nextTop);
-        const current = positions.get();
-        const from = current[id];
-        const to = Math.round(nextTop / size);
-        if (from !== undefined && to !== from) positions.set(movePosition(current, id, from, to));
-      })
-      .onFinalize(() => {
-        if (!dragging.get()) return;
-        dragging.set(false);
-        const finalPositions = positions.get();
-        top.set(withTiming((finalPositions[id] ?? 0) * slot.get(), { duration: SETTLE_MS }));
-        scheduleOnRN(onDrop, idsInOrder(finalPositions));
-      });
-    const tap = Gesture.Tap()
-      .runOnJS(true)
-      .onEnd((_e, success) => {
-        if (success) onHandleTap(id);
-      });
-    return Gesture.Race(pan, tap);
-  }, [
-    id,
-    count,
-    positions,
-    slot,
-    scrollRef,
-    top,
-    startTop,
-    dragging,
-    onHandleTap,
-    onDragStart,
-    onDrop,
-  ]);
+  const pan = usePanGesture({
+    block: scrollGesture ?? undefined,
+    onActivate: () => {
+      dragging.set(true);
+      startTop.set(top.get());
+      scheduleOnRN(onDragStart);
+    },
+    onUpdate: (e) => {
+      if (!dragging.get()) return;
+      const size = slot.get();
+      const nextTop = Math.min(Math.max(startTop.get() + e.translationY, 0), (count - 1) * size);
+      top.set(nextTop);
+      const current = positions.get();
+      const from = current[id];
+      const to = Math.round(nextTop / size);
+      if (from !== undefined && to !== from) positions.set(movePosition(current, id, from, to));
+    },
+    onFinalize: () => {
+      if (!dragging.get()) return;
+      dragging.set(false);
+      const finalPositions = positions.get();
+      top.set(withTiming((finalPositions[id] ?? 0) * slot.get(), { duration: SETTLE_MS }));
+      scheduleOnRN(onDrop, idsInOrder(finalPositions));
+    },
+  });
+  const tap = useTapGesture({
+    runOnJS: true,
+    onDeactivate: (e) => {
+      if (!e.canceled) onHandleTap(id);
+    },
+  });
+  const gesture = useCompetingGestures(pan, tap);
 
   const style = useAnimatedStyle(() => ({
     top: top.get(),

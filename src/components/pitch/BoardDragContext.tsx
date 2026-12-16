@@ -8,7 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 import { View } from 'react-native';
-import { Gesture } from 'react-native-gesture-handler';
+import {
+  useCompetingGestures,
+  useExclusiveGestures,
+  usePanGesture,
+  useTapGesture,
+} from 'react-native-gesture-handler';
 import Animated, {
   measure,
   useAnimatedRef,
@@ -133,21 +138,32 @@ export function BoardDragProvider({
   );
 }
 
+/** What every pan on one board item shares: the board, the item and this drag's own state. */
+type ItemPanContext = BoardDragValue & {
+  target: BoardItem;
+  fromBench: boolean;
+  ref: AnimatedRef<Animated.View>;
+  originX: SharedValue<number>;
+  originY: SharedValue<number>;
+  halfWidth: SharedValue<number>;
+  halfHeight: SharedValue<number>;
+  active: SharedValue<number>;
+  moved: SharedValue<boolean>;
+};
+
+/** How a pan starts: after a sideways swipe, a hold or some movement (set one of them). */
+type PanActivation = {
+  activeOffsetX?: [number, number];
+  failOffsetY?: [number, number];
+  activateAfterLongPress?: number;
+  minDistance?: number;
+};
+
 /**
- * Pan-to-drag plus tap-to-select for one board item. Attach `ref` and `gesture` to an
- * Animated.View wrapped in a GestureDetector.
- *
- * Pitch tokens keep their grab point (the ghost moves with the token's centre); bench players
- * drag on a swipe or after a short hold, and their ghost centres on the finger. While the bench
- * scrolls (`benchScrolls`), only a sideways swipe drags, so vertical swipes stay scrolls.
- * The gesture is rebuilt only when the item changes, so board updates stay cheap.
+ * One of an item's pans. Each pan owns the drag it started (`active` holds its id), so a pan
+ * cancelled by the winner of a race never ends that drag.
  */
-export function useDragGesture(
-  item: BoardItem,
-  options: { enabled?: boolean; benchScrolls?: boolean } = {},
-) {
-  const enabled = options.enabled ?? true;
-  const benchScrolls = options.benchScrolls ?? true;
+function useItemPan(id: number, enabled: boolean, activation: PanActivation, ctx: ItemPanContext) {
   const {
     rootRef,
     pitchRef,
@@ -159,7 +175,102 @@ export function useDragGesture(
     beginDrag,
     endDrag,
     tap,
-  } = useBoardDrag();
+    target,
+    fromBench,
+    ref,
+    originX,
+    originY,
+    halfWidth,
+    halfHeight,
+    active,
+    moved,
+  } = ctx;
+  // Listed one by one: the worklets plugin can't convert a config built with a spread.
+  return usePanGesture({
+    activeOffsetX: activation.activeOffsetX,
+    failOffsetY: activation.failOffsetY,
+    activateAfterLongPress: activation.activateAfterLongPress,
+    minDistance: activation.minDistance,
+    enabled,
+    hitSlop: TOUCH_SLOP,
+    onActivate: (e) => {
+      const root = measure(rootRef);
+      const self = measure(ref);
+      // A second finger on another token while one drag is running is ignored.
+      if (dragInProgress.get() || !root || !self) return;
+      dragInProgress.set(true);
+      originX.set(self.pageX - root.pageX);
+      originY.set(self.pageY - root.pageY);
+      halfWidth.set(self.width / 2);
+      halfHeight.set(self.height / 2);
+      ghostX.set(fromBench ? originX.get() + e.x : originX.get() + halfWidth.get());
+      ghostY.set(fromBench ? originY.get() + e.y : originY.get() + halfHeight.get());
+      active.set(id);
+      ghostVisible.set(true);
+      scheduleOnRN(beginDrag, target);
+    },
+    onUpdate: (e) => {
+      if (active.get() !== id) return;
+      if (Math.hypot(e.translationX, e.translationY) > TOUCH_SLOP) moved.set(true);
+      ghostX.set(originX.get() + (fromBench ? e.x : halfWidth.get() + e.translationX));
+      ghostY.set(originY.get() + (fromBench ? e.y : halfHeight.get() + e.translationY));
+    },
+    // The ghost is hidden by the provider once the drop has rendered (see endDrag).
+    onFinalize: (e) => {
+      if (active.get() !== id) return;
+      active.set(NO_DRAG);
+      dragInProgress.set(false);
+      const wasMoved = moved.get();
+      moved.set(false);
+
+      // A bench hold that never moved was a slow tap: select instead of dropping in place.
+      if (!e.canceled && !wasMoved) {
+        scheduleOnRN(endDrag, target, null);
+        scheduleOnRN(tap, target);
+        return;
+      }
+
+      const root = measure(rootRef);
+      const pitch = measure(pitchRef);
+      const bench = measure(benchRef);
+      if (e.canceled || !root || !pitch) {
+        scheduleOnRN(endDrag, target, null);
+        return;
+      }
+      const pageX = root.pageX + ghostX.get();
+      const pageY = root.pageY + ghostY.get();
+      const overBench =
+        bench !== null &&
+        pageX >= bench.pageX &&
+        pageX <= bench.pageX + bench.width &&
+        pageY >= bench.pageY &&
+        pageY <= bench.pageY + bench.height;
+      scheduleOnRN(endDrag, target, {
+        x: (pageX - pitch.pageX) / pitch.width,
+        y: (pageY - pitch.pageY) / pitch.height,
+        overBench,
+        pitchWidth: pitch.width,
+        pitchHeight: pitch.height,
+      });
+    },
+  });
+}
+
+/**
+ * Pan-to-drag plus tap-to-select for one board item. Attach `ref` and `gesture` to an
+ * Animated.View wrapped in a GestureDetector.
+ *
+ * Pitch tokens keep their grab point (the ghost moves with the token's centre); bench players
+ * drag on a swipe or after a short hold, and their ghost centres on the finger. While the bench
+ * scrolls (`benchScrolls`), only a sideways swipe drags, so vertical swipes stay scrolls.
+ */
+export function useDragGesture(
+  item: BoardItem,
+  options: { enabled?: boolean; benchScrolls?: boolean } = {},
+) {
+  const enabled = options.enabled ?? true;
+  const benchScrolls = options.benchScrolls ?? true;
+  const board = useBoardDrag();
   const ref = useAnimatedRef<Animated.View>();
   const originX = useSharedValue(0);
   const originY = useSharedValue(0);
@@ -170,125 +281,62 @@ export function useDragGesture(
   const moved = useSharedValue(false);
   const itemId = item.kind === 'slot' ? item.slotId : item.playerId;
   const fromBench = item.kind === 'bench';
-
-  const gesture = useMemo(() => {
-    const target: BoardItem =
+  const target = useMemo<BoardItem>(
+    () =>
       typeof itemId === 'string'
         ? { kind: 'slot', slotId: itemId }
-        : { kind: 'bench', playerId: itemId };
-
-    /** Each pan owns the drag it started (`active` holds its id), so a pan cancelled by the
-     *  winner of a race never ends that drag. */
-    const makePan = (id: number) =>
-      Gesture.Pan()
-        .enabled(enabled)
-        .hitSlop(TOUCH_SLOP)
-        .onStart((e) => {
-          const root = measure(rootRef);
-          const self = measure(ref);
-          // A second finger on another token while one drag is running is ignored.
-          if (dragInProgress.get() || !root || !self) return;
-          dragInProgress.set(true);
-          originX.set(self.pageX - root.pageX);
-          originY.set(self.pageY - root.pageY);
-          halfWidth.set(self.width / 2);
-          halfHeight.set(self.height / 2);
-          ghostX.set(fromBench ? originX.get() + e.x : originX.get() + halfWidth.get());
-          ghostY.set(fromBench ? originY.get() + e.y : originY.get() + halfHeight.get());
-          active.set(id);
-          ghostVisible.set(true);
-          scheduleOnRN(beginDrag, target);
-        })
-        .onUpdate((e) => {
-          if (active.get() !== id) return;
-          if (Math.hypot(e.translationX, e.translationY) > TOUCH_SLOP) moved.set(true);
-          ghostX.set(originX.get() + (fromBench ? e.x : halfWidth.get() + e.translationX));
-          ghostY.set(originY.get() + (fromBench ? e.y : halfHeight.get() + e.translationY));
-        })
-        // The ghost is hidden by the provider once the drop has rendered (see endDrag).
-        .onFinalize((_e, success) => {
-          if (active.get() !== id) return;
-          active.set(NO_DRAG);
-          dragInProgress.set(false);
-          const wasMoved = moved.get();
-          moved.set(false);
-
-          // A bench hold that never moved was a slow tap: select instead of dropping in place.
-          if (success && !wasMoved) {
-            scheduleOnRN(endDrag, target, null);
-            scheduleOnRN(tap, target);
-            return;
-          }
-
-          const root = measure(rootRef);
-          const pitch = measure(pitchRef);
-          const bench = measure(benchRef);
-          if (!success || !root || !pitch) {
-            scheduleOnRN(endDrag, target, null);
-            return;
-          }
-          const pageX = root.pageX + ghostX.get();
-          const pageY = root.pageY + ghostY.get();
-          const overBench =
-            bench !== null &&
-            pageX >= bench.pageX &&
-            pageX <= bench.pageX + bench.width &&
-            pageY >= bench.pageY &&
-            pageY <= bench.pageY + bench.height;
-          scheduleOnRN(endDrag, target, {
-            x: (pageX - pitch.pageX) / pitch.width,
-            y: (pageY - pitch.pageY) / pitch.height,
-            overBench,
-            pitchWidth: pitch.width,
-            pitchHeight: pitch.height,
-          });
-        });
-    // Bench: a swipe drags at once (only a sideways one while vertical moves scroll the
-    // bench), and a short hold drags in any direction.
-    const swipe = benchScrolls
-      ? makePan(1)
-          .activeOffsetX([-SWIPE_OFFSET, SWIPE_OFFSET])
-          .failOffsetY([-SWIPE_OFFSET, SWIPE_OFFSET])
-      : makePan(1).minDistance(SWIPE_OFFSET);
-    const drag = fromBench
-      ? Gesture.Race(swipe, makePan(2).activateAfterLongPress(BENCH_LONG_PRESS_MS))
-      : makePan(3).minDistance(PITCH_MIN_DISTANCE);
-
-    const tapGesture = Gesture.Tap()
-      .enabled(enabled)
-      .hitSlop(TOUCH_SLOP)
-      // Pitch tokens have no long-press drag, so a slow, deliberate press still selects.
-      .maxDuration(TAP_MAX_DURATION_MS)
-      .runOnJS(true)
-      .onEnd((_e, success) => {
-        if (success) tap(target);
-      });
-
-    // The tap only fires once the pan has failed (lifted early, or never moved).
-    return Gesture.Exclusive(drag, tapGesture);
-  }, [
-    itemId,
+        : { kind: 'bench', playerId: itemId },
+    [itemId],
+  );
+  const ctx: ItemPanContext = {
+    ...board,
+    target,
     fromBench,
-    enabled,
-    benchScrolls,
-    rootRef,
-    pitchRef,
-    benchRef,
     ref,
-    ghostX,
-    ghostY,
-    ghostVisible,
-    dragInProgress,
     originX,
     originY,
     halfWidth,
     halfHeight,
     active,
     moved,
-    beginDrag,
-    endDrag,
-    tap,
-  ]);
+  };
 
+  // Bench: a swipe drags at once (only a sideways one while vertical moves scroll the bench),
+  // and a short hold drags in any direction. Pitch tokens drag after a few pixels. Hooks can't
+  // be conditional, so the pans that don't apply to this item are disabled.
+  const swipe = useItemPan(
+    1,
+    enabled && fromBench,
+    benchScrolls
+      ? {
+          activeOffsetX: [-SWIPE_OFFSET, SWIPE_OFFSET],
+          failOffsetY: [-SWIPE_OFFSET, SWIPE_OFFSET],
+        }
+      : { minDistance: SWIPE_OFFSET },
+    ctx,
+  );
+  const hold = useItemPan(
+    2,
+    enabled && fromBench,
+    { activateAfterLongPress: BENCH_LONG_PRESS_MS },
+    ctx,
+  );
+  const pitchPan = useItemPan(3, enabled && !fromBench, { minDistance: PITCH_MIN_DISTANCE }, ctx);
+  const drag = useCompetingGestures(swipe, hold, pitchPan);
+
+  const { tap } = board;
+  const tapGesture = useTapGesture({
+    enabled,
+    hitSlop: TOUCH_SLOP,
+    // Pitch tokens have no long-press drag, so a slow, deliberate press still selects.
+    maxDuration: TAP_MAX_DURATION_MS,
+    runOnJS: true,
+    onDeactivate: (e) => {
+      if (!e.canceled) tap(target);
+    },
+  });
+
+  // The tap only fires once the pan has failed (lifted early, or never moved).
+  const gesture = useExclusiveGestures(drag, tapGesture);
   return { ref, gesture };
 }
