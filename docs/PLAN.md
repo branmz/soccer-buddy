@@ -381,6 +381,16 @@ graphics live in `docs/store-listing.md` and `store/`.
 - **Builds:** `production` makes an .aab. The first upload to Play is manual; after that,
   `eas submit` sends drafts to the internal track (service-account key
   `play-service-account.json`, git-ignored).
+- **R8 (December 2026):** release builds (preview and production) run R8 minification and
+  resource shrinking, set in `app.json` via `expo-build-properties`. The first .aab (SDK 57) had
+  neither, so Play Console rated it "DEX optimization: Low, 1% obfuscated, 44 MB DEX". EAS keeps
+  `mapping.txt` as a build artifact (`buildArtifactPaths` in `eas.json`): download it right after
+  the build (EAS artifacts expire) and upload it with each .aab (App bundle explorer → Downloads →
+  ReTrace mapping file); `eas submit` doesn't send it. If a release build crashes but the dev
+  build doesn't, look in `adb logcat` for `ClassNotFoundException` and add keep rules through the
+  plugin's `extraProguardRules`. A missing resource looked up by name means resource shrinking
+  stripped it: keep rules don't help, it needs `res/raw/keep.xml` via a config plugin. Play's
+  "Upgrade to AGP 9.0" note waits on React Native's template.
 - The Play build is signed differently from the sideloaded preview APK: uninstall the preview
   (its data is lost) before installing from Play. In-app export / import is shelved for later.
 - **Android device backup stays on** (decided December 2026): `android.allowBackup` is left at
